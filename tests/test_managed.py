@@ -377,11 +377,16 @@ class DeliveryTests(unittest.TestCase):
             (input_root / input_name).write_bytes(b"image")
             video = output_root / f"sample-{prompt_id}_00001_.mp4"
             video.write_bytes(b"video")
+            last_frame = output_root / f"sample-{prompt_id}_00001_.png"
+            last_frame.write_bytes(b"frame")
             path = str(root / "events.sqlite")
             cleared = []
             box = Outbox(path, "https://receiver.example/callback", str(output_root), str(input_root), cleared.append)
             event = {"version": 1, "deliveryId": prompt_id, "promptId": prompt_id, "status": "succeeded",
-                     "outputs": [{"nodeId": "142", "group": "images", "filename": video.name, "type": "output"}]}
+                     "outputs": [
+                         {"nodeId": "142", "group": "images", "filename": video.name, "type": "output"},
+                         {"nodeId": "144", "group": "images", "filename": last_frame.name, "type": "output"},
+                     ]}
             box.add(event, input_files=[input_name])
             self.assertEqual(box.pending_event(prompt_id), event)
             self.assertIsNone(box.pending_event("../not-a-prompt"))
@@ -397,6 +402,7 @@ class DeliveryTests(unittest.TestCase):
                     value = json.loads(request.data); calls.append(value)
                     if value["status"] == "cleaned":
                         self_test.assertFalse(video.exists())
+                        self_test.assertFalse(last_frame.exists())
                         self_test.assertFalse((input_root / input_name).exists())
                         if sum(call["status"] == "cleaned" for call in calls) == 1:
                             return Response(503, {})
@@ -586,14 +592,19 @@ class DeliveryTests(unittest.TestCase):
             prompt_id = str(uuid.uuid4())
             video = root / f"sample-{prompt_id}_00001_.mp4"
             image = root / f"sample-input-{prompt_id}-reference.png"
-            unrelated = root / "other.png"
-            for path in (video, image, unrelated):
+            last_frame = root / f"sample-{prompt_id}_00001_.png"
+            unrelated = root / f"sample-{uuid.uuid4()}_00001_.png"
+            for path in (video, last_frame, image, unrelated):
                 path.write_bytes(b"fixture")
             path = str(root / "events.sqlite")
             callback = "https://receiver.example/callback"
             box = Outbox(path, callback, tmp, tmp, signing_key="a" * 32)
             event = {"version": 1, "deliveryId": prompt_id, "promptId": prompt_id, "status": "succeeded",
-                     "outputs": [{"nodeId": "142", "group": "images", "filename": video.name, "subfolder": "", "type": "output"}]}
+                     "outputs": [
+                         {"nodeId": "142", "group": "images", "filename": video.name, "type": "output"},
+                         {"nodeId": "144", "group": "images", "filename": last_frame.name, "type": "output"},
+                         {"nodeId": "145", "group": "images", "filename": unrelated.name, "type": "output"},
+                     ]}
             box.add(event, input_files=[image.name])
 
             class Receiver:
@@ -611,9 +622,11 @@ class DeliveryTests(unittest.TestCase):
             self.assertFalse(restored.deliver_one(now=500, opener=Receiver()))
             self.assertEqual(restored.pending_event(prompt_id), event)
             self.assertTrue(video.exists())
+            self.assertTrue(last_frame.exists())
             self.assertTrue(image.exists())
             self.assertTrue(restored.recover_cleanup(prompt_id, {"accepted": True, "status": "succeeded", "cleanup": True}))
             self.assertFalse(video.exists())
+            self.assertFalse(last_frame.exists())
             self.assertFalse(image.exists())
             self.assertTrue(unrelated.exists())
             self.assertTrue(restored.forget_cleaned(prompt_id))
