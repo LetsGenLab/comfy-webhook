@@ -248,12 +248,14 @@ that mode with Lets Gen.
 
 The protocol requires a UUID prompt ID and top-level input names shaped like
 `<input-prefix>-<uuid>-<token>.png` (also `.jpg`, `.jpeg`, or `.webp`), and
-one top-level output named `<output-prefix>-<uuid>_<token>.mp4` or
+one or more top-level outputs named `<output-prefix>-<uuid>_<token>.mp4` or
 `<output-prefix>-<uuid>_<token>.png`. Managed jobs must supply a valid HTTPS
 callback URL. Managed delivery persists terminal events and retries until the
 receiver confirms the terminal result.
-After that confirmation it removes only the task-owned files and sends a `cleaned` event when the receiver requires
-it. Recovery endpoints expose pending events and acknowledgement by exact UUID.
+The receiver authorizes cleanup once it has saved every required output. The
+plugin uses the stored completion event to remove the task's output files and
+sends a `cleaned` event when the receiver requires it. Recovery endpoints
+expose pending events and acknowledgement by exact UUID.
 Unexpected acknowledgement bodies and network errors remain pending.
 Signed terminal deliveries advertise `receiptVersion: 1`. A receiver can
 return HTTP 200 with `accepted: true`, `status: "received"`, the matching
